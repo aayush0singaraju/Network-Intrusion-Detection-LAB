@@ -35,3 +35,163 @@ logging enabled on the rule.
 
 **How I verified it:**
 
+```bash
+ping -c 3 192.168.1.101 # from Kali — succeeded, ttl=63 (one hop = pfSense)
+nc -zv 192.168.1.101 22 # from Kali — "open"
+```
+`ttl=63` instead of the usual 64 confirmed the ping crossed exactly one
+router (pfSense), proving Kali's traffic really does pass through the
+firewall rather than taking some other path.
+
+**Problem hit later — lost connectivity after a reboot/snapshot:**
+Kali could ping pfSense, and pfSense could ping both Kali and Ubuntu, but
+Kali could not reach Ubuntu directly.
+- *Cause:* Kali's routing table (`ip route`) had no entry for
+  `192.168.1.0/24` — only a default route via VMware's NAT gateway
+  (`192.168.223.2`), which doesn't know about the inside network. A route
+  that had existed earlier was never made persistent, so it was lost on a
+  restart.
+- *How I found it:* compared `ip route` on Kali against pfSense's interface
+  list; pfSense's WAN/LAN split and Ubuntu's own routing were both fine, so
+  the problem had to be Kali's missing route.
+- *Fix:* added a route and made it permanent:
+
+```bash
+sudo ip route add 192.168.1.0/24 via 192.168.223.128
+sudo nmcli con mod <connection-name> +ipv4.routes "192.168.1.0/24 192.168.223.128"
+sudo nmcli con up <connection-name>
+```
+
+
+## Stage 2: Victim logging
+
+**Services running on Ubuntu:**
+- SSH (`systemctl status ssh`) — logs to `/var/log/auth.log`
+- Apache (`systemctl status apache2`) — logs to `/var/log/apache2/access.log`
+
+**Example log line and what each field means:**
+(paste one real line from each log here and annotate the fields —
+source IP, timestamp, request/attempt, result)
+
+**Watching logs live:** `sudo tail -f <logfile>` prints new lines as they
+arrive, which is how I confirmed a `curl` from Kali produced an Apache
+access line, and a deliberately wrong SSH login produced a "Failed
+password" line in auth.log.
+
+## Stage 3: Suricata
+
+**What it is:** An IDS (intrusion detection system) — it watches network
+traffic and raises alerts when traffic matches a rule, but doesn't block
+anything itself.
+
+**Setup:**
+- Installed with `apt install suricata`, rules updated with `suricata-update`
+- `HOME_NET` set to `[192.168.1.0/24]`
+- Listening interface set to `ens33` (Ubuntu's real interface name, not the
+  default `eth0`)
+
+**My custom rule** (in `/var/lib/suricata/rules/local.rules`):
+
+```bash
+alert tcp any any -> $HOME_NET any (msg:"LAB possible port scan"; flags:S; detection_filter:track by_src, count 15, seconds 10; sid:1000001; rev:1;)
+```
+
+Read word by word: alert on TCP traffic to my network, only on
+connection-opening packets (`flags:S` = SYN, the first packet of a TCP
+handshake), when one source (`track by_src`) sends 15 or more of them
+within 10 seconds. `sid` is the rule's unique ID.
+
+### Problems and fixes
+
+| What I saw | Cause | How I found it | Fix |
+|---|---|---|---|
+| No alerts at all on a 100-port scan | Only ports 22 and 80 were allowed through the pfSense rule, so most of the scan's packets never reached Ubuntu | Compared Nmap's `filtered` vs `closed` port counts, then confirmed with `tcpdump` | Widened the pfSense rule to allow all destination ports |
+| `tcpdump` with a source-IP filter showed nothing | The filter used a placeholder IP instead of Kali's real address; separately, needed to confirm packets arrived at all | Ran `tcpdump` with no filter first (`-i any -n icmp`), saw real traffic and Kali's true source IP (`192.168.223.129`) | Reran with the correct IP in the filter |
+| `Error: unknown rule keyword 'mag'` | Typo: `mag:"..."` should be `msg:"..."` | Suricata's own error names the bad keyword | Corrected to `msg:` |
+| `Error: unknown rule keyword 'flag'` | Typo: `flag:S` should be `flags:S` | Same pattern — error names the exact word | Corrected to `flags:S` |
+| Rule kept failing to load / `local.rules` not found | The rule had been added to `suricata.rules` (the big auto-downloaded file, which `suricata-update` overwrites), instead of `local.rules` (which didn't exist yet) | `suricata.log` showed the error "from file .../suricata.rules at line 103"; `ls` showed `local.rules` was missing | Deleted the bad line from `suricata.rules`, created `local.rules` with the correct rule, added `local.rules` to the `rule-files:` list in `suricata.yaml` |
+| `af-packet: fanout not supported by kernel: ... cluster-id 99 already in use` | Misleading message — not a real kernel issue. The Suricata **service** was already running in the background and had claimed the network interface; running `suricata ...` by hand at the same time caused a clash | Realized two copies of Suricata were trying to use the same interface at once | Stopped the manual foreground run; used `systemctl restart suricata` plus `suricata -T` (test mode only, doesn't bind the interface) instead of launching a second live copy |
+
+**Verified working:** running `nmap -sT -p 1-100 192.168.1.101` from Kali
+while watching `sudo tail -f /var/log/suricata/fast.log` on Ubuntu produces
+a `LAB possible port scan` alert naming the correct source IP.
+
+## Stage 4: Packet captures
+
+- Recorded a baseline (`baseline.pcap`): a few pings and a `curl` request —
+  small file, only a handful of packets.
+- Recorded the scan (`scan.pcap`): the same 100-port Nmap scan — much
+  larger file, full of TCP handshakes.
+- Reading a `-sT` scan's packets: SYN (Kali asks to connect) → SYN-ACK
+  (Ubuntu agrees) → ACK (connection open) → RST (Kali immediately closes
+  it). That open-then-instant-close pattern, repeated rapidly across many
+  ports, is the signature Nmap leaves and what my Suricata rule counts.
+- Copied both files to Kali with `scp` and opened `scan.pcap` in Wireshark,
+  filtered on `tcp.flags.syn == 1 && tcp.flags.ack == 0` to isolate just the
+  connection attempts.
+
+(paste file sizes and the Wireshark "Displayed: N" count here)
+
+## Stage 5: Python Nmap scanner
+
+Built in three versions, each one a deliberate step up:
+
+**v1 — proof of concept:** a script that just ran
+`nmap -sT -p 1-100 <hardcoded target>` via Python's `subprocess.run` and
+printed the result. Confirmed Python could drive Nmap at all, and that
+running it triggered the same Suricata alert as a manual scan.
+- *Bug hit:* `TypeError: ... unexpected keyword argument 'test'` — typo for
+  `text=True`. Same lesson as the Suricata typos: read the error from the
+  bottom up, and the tool usually names the exact wrong word.
+
+**v2 — config file and allowlist:** moved the target and ports into
+`config.json`, and added an `is_allowed()` check so the script **refuses to
+scan anything not in `allowed_targets`**, before any packet is sent.
+Verified with four cases: an allowed IP (scans normally), a random public
+IP (refused), the subnet in CIDR notation (refused — allowlist requires an
+exact match), and no argument at all (usage message). Also supports typing
+the target at a prompt instead of as a command-line argument, with
+`.strip()` to avoid a stray-space mismatch against the allowlist.
+- *Design note:* chose a JSON config file over hardcoding or a plain
+  `input()`-only flow because later stages (dashboard, detection engine)
+  need to share the same list of lab IPs, and a scheduled/automated scan
+  can't sit waiting on a keyboard prompt.
+
+**v3 — saved reports:** scans now save to `-oX reports/scan_<timestamp>.xml`
+(Nmap's native XML), which is parsed with `xml.etree.ElementTree` into a
+plain dictionary (status, open ports, service names), then written out
+again as `reports/scan_<timestamp>.json` alongside the original XML. Each
+report also records scan start/end time and which options were used.
+Verified by stopping Apache between two scans and comparing the resulting
+JSON files — one lists port 80 open, the other doesn't.
+
+## Stage 6: Interactive scan menu
+
+Added `choose_scan_options()`, which prompts for:
+- **scan type** — `-sT` (TCP connect, default, no root), `-sS` (SYN scan,
+  needs sudo), `-sU` (UDP, needs sudo, slow)
+- **timing template** — `-T0` (paranoid) through `-T5` (insane); `-T3` is
+  Nmap's own default
+- **evasion options** — decoy addresses (`-D RND:5`) and packet
+  fragmentation (`-f`), both requiring sudo
+
+**Detection vs. evasion test** (run with Suricata's `fast.log` open):
+
+| Scan options | Alert raised? |
+|---|---|
+| `-sT -T3` (baseline) | |
+| `-sS -T3` | |
+| `-sT -T0` (paranoid) | |
+
+(fill in results — the key question is whether `-T0` spreads the scan out
+slowly enough to stay under the rule's "15 SYNs in 10 seconds" threshold)
+
+## Still to do
+
+- Detection engine reading Suricata's `eve.json` and the scanner's own
+  JSON reports together, correlated by timestamp
+- Streamlit dashboard (overview, scan activity, traffic analysis, alerts,
+  investigation view)
+- Final evidence write-up: screenshots, pcap excerpts, detection results,
+  false-positive analysis
+
