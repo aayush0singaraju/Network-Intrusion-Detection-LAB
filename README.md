@@ -46,7 +46,7 @@
 
 | Folder | Contents |
 |---|---|
-| `attacker/` | `nautomater.py` — the Python scanner, `config.json` — its allowlist and settings, `reports/` - attack reports in the form `scan.xml` and `scan.json` |
+| `attacker/` | `nautomap.py` — the Python scanner, `config.json` — its allowlist and settings, `reports/` - attack reports in the form `scan.xml` and `scan.json` |
 | `detection/` | `local.rules` — the custom Suricata rule that detects the port scan |
 | `docs/` | `build-log.md` — the full, stage-by-stage build journal, including every bug hit and how it was found |
 | `evidence/` | Sample scan output (JSON), and `.pcap` captures of a baseline vs. a scan, for inspection in Wireshark |
@@ -54,7 +54,7 @@
 
 ## The scanner:
 
-`nautomater.py` wraps Nmap with:
+`nautomap.py` wraps Nmap with:
 
 - **An allowlist.** It refuses to scan any target not explicitly listed in
   `config.json` — scope control before anything is sent, same principle as
@@ -67,7 +67,7 @@
   options were used) to `reports/`.
 
 ```bash
-python3 attacker/nautomater.py 192.168.1.101
+python3 attacker/nautomap.py 192.168.1.101
 ```
 
 
