@@ -10,6 +10,18 @@
     This project should demonstrate not only how scanning systems work, 
     but also what the scanning leaves behind and how it changes as our scans change.
 
+## Tools used:
+
+    - Vmware
+    - Kali linux
+    - Ubuntu (CLI)
+    - Pfsense
+    - Python 3
+    - Nmap
+    - Suricata
+    - Tcpdump
+    - Wireshark
+
 ## Lab Layout:
 
     Attacker: 
@@ -57,7 +69,9 @@ python3 attacker/nautomater.py 192.168.1.101
 
 Ubuntu runs Suricata with a custom rule:
 
+```bash
 alert tcp any any -> $HOME_NET any (msg:"LAB possible port scan"; flags:S; detection_filter:track by_src, count 15, seconds 10; sid:1000001; rev:1;)
+```
 
 Translation: alert when one source sends 15 or more TCP connection-opening
 packets (SYNs) to this network within 10 seconds.
