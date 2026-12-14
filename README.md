@@ -38,7 +38,7 @@
     Traffic from Kali to Ubuntu must pass through the firewall, 
     which is a more realistic setup than putting both machines on the same side.
 
-## What's in this repo
+## In this repository:
 
 | Folder | Contents |
 |---|---|
@@ -47,7 +47,7 @@
 | `docs/` | `build-log.md` — the full, stage-by-stage build journal, including every bug hit and how it was found |
 | `evidence/` | Sample scan output (JSON), and `.pcap` captures of a baseline vs. a scan, for inspection in Wireshark |
 
-## The scanner
+## The scanner:
 
 `nautomater.py` wraps Nmap with:
 
@@ -65,7 +65,7 @@
 python3 attacker/nautomater.py 192.168.1.101
 ```
 
-## Detection
+## Detection:
 
 Ubuntu runs Suricata with a custom rule:
 
@@ -92,6 +92,18 @@ hit the "15 in 10 seconds" threshold, the same detection logic that
 catches a fast scan can miss a slower one. This is the central
 trade-off the project set out to explore, and it's why detection thresholds
 in real IDS systems are configured carefully rather than randomly.
+
+## Full build log:
+
+Every stage — network setup, firewall rules, a missing route that broke
+connectivity after a reboot, three separate Suricata rule bugs, Python
+bugs in the scanner, and how each was diagnosed is documented in
+[`docs/build-log.md`](docs/build-log.md). It's written as a troubleshooting
+journal the debugging process is just as important as the finished project.
+
+## Status:
+
+
 
   
 
