@@ -1,0 +1,23 @@
+{
+  "status": "up",
+  "open_ports": [
+    {
+      "port": 22,
+      "protocol": "tcp",
+      "service": "ssh"
+    },
+    {
+      "port": 80,
+      "protocol": "tcp",
+      "service": "http"
+    }
+  ],
+  "target": "192.168.1.101",
+  "ports_scanned": "1-100",
+  "nmap_options": [
+    "-sS",
+    "-T3"
+  ],
+  "start": "2026-12-14T04:00:44",
+  "end": "2026-12-14T04:00:45"
+}
