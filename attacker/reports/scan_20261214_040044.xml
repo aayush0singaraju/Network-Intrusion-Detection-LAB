@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.99 scan initiated Mon Dec 14 04:00:44 2026 as: /usr/lib/nmap/nmap -sS -T3 -p 1-100 -oX reports/scan_20261214_040044.xml 192.168.1.101 -->
+<nmaprun scanner="nmap" args="/usr/lib/nmap/nmap -sS -T3 -p 1-100 -oX reports/scan_20261214_040044.xml 192.168.1.101" start="1797238844" startstr="Mon Dec 14 04:00:44 2026" version="7.99" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="100" services="1-100"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<hosthint><status state="up" reason="unknown-response" reason_ttl="0"/>
+<address addr="192.168.1.101" addrtype="ipv4"/>
+<hostnames>
+</hostnames>
+</hosthint>
+<host starttime="1797238845" endtime="1797238845"><status state="up" reason="echo-reply" reason_ttl="63"/>
+<address addr="192.168.1.101" addrtype="ipv4"/>
+<hostnames>
+</hostnames>
+<ports><extraports state="closed" count="98">
+<extrareasons reason="reset" count="98" proto="tcp" ports="1-21,23-79,81-100"/>
+</extraports>
+<port protocol="tcp" portid="22"><state state="open" reason="syn-ack" reason_ttl="63"/><service name="ssh" method="table" conf="3"/></port>
+<port protocol="tcp" portid="80"><state state="open" reason="syn-ack" reason_ttl="63"/><service name="http" method="table" conf="3"/></port>
+</ports>
+<times srtt="2742" rttvar="323" to="100000"/>
+</host>
+<runstats><finished time="1797238845" timestr="Mon Dec 14 04:00:45 2026" summary="Nmap done at Mon Dec 14 04:00:45 2026; 1 IP address (1 host up) scanned in 0.64 seconds" elapsed="0.64" exit="success"/><hosts up="1" down="0" total="1"/>
+</runstats>
+</nmaprun>
