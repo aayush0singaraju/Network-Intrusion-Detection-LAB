@@ -1,1 +1,83 @@
-# Network-Intrusion-Detection-LAB
+# Attack Simulation & Network Intrusion Detection System
+
+## Goal: Build a small, isolated lab that demonstrates both sides of network security:
+
+    Offensive Security:
+    Automated Nmap scanner
+    
+    Defensive Security:
+    Victim Machine with and IDS (Intrusion Detection System) for logging activity.
+    This project should demonstrate not only how scanning systems work, 
+    but also what the scanning leaves behind and how it changes as our scans change.
+
+## Lab Layout:
+
+    Attacker: 
+    Kali Linux, on VMnet8 (NAT), IP 192.168.223.129
+    
+    Victim: 
+    Ubuntu Server (CLI only), on VMnet2 (custom host-only, pfSense LAN), IP 192.168.1.101
+    
+    Firewall / router: 
+    pfSense, WAN on VMnet8 (192.168.223.128), 
+    LAN on VMnet2 (192.168.1.1), acts as DHCP server for the LAN side 
+    
+    Kali sits outside pfSense, Ubuntu sits inside. 
+    Traffic from Kali to Ubuntu must pass through the firewall, 
+    which is a more realistic setup than putting both machines on the same side.
+
+## What's in this repo
+
+| Folder | Contents |
+|---|---|
+| `attacker/` | `nautomater.py` — the Python scanner, `config.json` — its allowlist and settings, `reports/` - attack reports in the form `scan.xml` and `scan.json` |
+| `detection/` | `local.rules` — the custom Suricata rule that detects the port scan |
+| `docs/` | `build-log.md` — the full, stage-by-stage build journal, including every bug hit and how it was found |
+| `evidence/` | Sample scan output (JSON), and `.pcap` captures of a baseline vs. a scan, for inspection in Wireshark |
+
+## The scanner
+
+`nautomater.py` wraps Nmap with:
+
+- **An allowlist.** It refuses to scan any target not explicitly listed in
+  `config.json` — scope control before anything is sent, same principle as
+  a real life rules of engagement.
+- **An interactive menu** for scan type (TCP connect, SYN, UDP, version,
+  aggressive), timing template (`-T0` paranoid through `-T5` insane), and
+  evasion options (decoy IPs, packet fragmentation).
+- **Saved, timestamped reports** — every scan writes both the raw Nmap XML
+  and a parsed JSON summary (open ports, services, start/end time, which
+  options were used) to `reports/`.
+
+```bash
+python3 attacker/nautomater.py 192.168.1.101
+```
+
+## Detection
+
+Ubuntu runs Suricata with a custom rule:
+
+alert tcp any any -> $HOME_NET any (msg:"LAB possible port scan"; flags:S; detection_filter:track by_src, count 15, seconds 10; sid:1000001; rev:1;)
+
+Translation: alert when one source sends 15 or more TCP connection-opening
+packets (SYNs) to this network within 10 seconds.
+
+## Key finding: scan speed vs. detectability
+
+The same scan, run with different Nmap timing templates against the same
+rule, produces different outcomes:
+
+| Scan | Alert raised? |
+|---|---|
+| `-sT -T3` (TCP connect, normal speed) | Yes |
+| `-sS -T3` (SYN scan, normal speed) | Yes |
+| `-sT -T0` (TCP connect, paranoid/slow) | *(fill in once tested)* |
+
+A slow scan can spread its probes out far enough that they never
+hit the "15 in 10 seconds" threshold, the same detection logic that
+catches a fast scan can miss a slower one. This is the central
+trade-off the project set out to explore, and it's why detection thresholds
+in real IDS systems are configured carefully rather than randomly.
+
+  
+
