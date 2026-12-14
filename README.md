@@ -1,6 +1,6 @@
 # Attack Simulation & Network Intrusion Detection System
 
-## Goal: Build a small, isolated lab that demonstrates both sides of network security:
+## GOAL: Build a small, isolated lab that demonstrates both sides of network security:
 
     Offensive Security:
     Automated Nmap scanner
