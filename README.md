@@ -23,6 +23,7 @@
     - Suricata
     - Tcpdump
     - Wireshark
+    - Ollama3.2:3b
     
 
 ## Lab Layout:
