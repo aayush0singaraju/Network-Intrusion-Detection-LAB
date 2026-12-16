@@ -15,7 +15,7 @@ RAW ALERT DATA ({len(alerts)} alerts, {unique_sources} unique source IP(s), {uni
 {alert_text}
 
 Rules:
- - Only state facts present in the data above. Do not guessas intent, attribution, or anything else not shown.
+ - Only state facts present in the data above. Do not guess intent, attribution, or anything else not shown.
  - Do not invent IP addresses, counts or timestamps not in the data.
  - Keep each section to exactly the length specified.
 
