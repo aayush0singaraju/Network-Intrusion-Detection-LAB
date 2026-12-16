@@ -15,7 +15,6 @@ that evidence changes with different scan techniques.
 - **Firewall / router:** pfSense, WAN on VMnet8 (`192.168.223.128`), LAN on VMnet2 (`192.168.1.1`), acts as DHCP server for the LAN side
 - Kali sits *outside* pfSense; Ubuntu sits *inside*. Traffic from Kali to Ubuntu must pass through the firewall, which is a more realistic setup than putting both machines on the same side.
 
-(diagram: docs/lab-diagram.png — draw boxes for Kali, pfSense, Ubuntu and the two VMnets)
 
 ## Stage 1: Network and firewall
 
@@ -130,7 +129,6 @@ a `LAB possible port scan` alert naming the correct source IP.
   filtered on `tcp.flags.syn == 1 && tcp.flags.ack == 0` to isolate just the
   connection attempts.
 
-(paste file sizes and the Wireshark "Displayed: N" count here)
 
 ## Stage 5: Python Nmap scanner
 
@@ -138,11 +136,10 @@ Built in three versions, each one a deliberate step up:
 
 **v1 — proof of concept:** a script that just ran
 `nmap -sT -p 1-100 <hardcoded target>` via Python's `subprocess.run` and
-printed the result. Confirmed Python could drive Nmap at all, and that
+printed the result. Confirmed Python could execute Nmap at all, and that
 running it triggered the same Suricata alert as a manual scan.
 - *Bug hit:* `TypeError: ... unexpected keyword argument 'test'` — typo for
-  `text=True`. Same lesson as the Suricata typos: read the error from the
-  bottom up, and the tool usually names the exact wrong word.
+  `text=True`.
 
 **v2 — config file and allowlist:** moved the target and ports into
 `config.json`, and added an `is_allowed()` check so the script **refuses to
@@ -151,14 +148,13 @@ Verified with four cases: an allowed IP (scans normally), a random public
 IP (refused), the subnet in CIDR notation (refused — allowlist requires an
 exact match), and no argument at all (usage message). Also supports typing
 the target at a prompt instead of as a command-line argument, with
-`.strip()` to avoid a stray-space mismatch against the allowlist.
+`.strip()` to avoid a space mismatch.
 - *Design note:* chose a JSON config file over hardcoding or a plain
-  `input()`-only flow because later stages (dashboard, detection engine)
-  need to share the same list of lab IPs, and a scheduled/automated scan
-  can't sit waiting on a keyboard prompt.
+  `input()` only because later stages (dashboard, detection engine)
+  need to share the same list of lab IPs.
 
 **v3 — saved reports:** scans now save to `-oX reports/scan_<timestamp>.xml`
-(Nmap's native XML), which is parsed with `xml.etree.ElementTree` into a
+, which is parsed with `xml.etree.ElementTree` into a
 plain dictionary (status, open ports, service names), then written out
 again as `reports/scan_<timestamp>.json` alongside the original XML. Each
 report also records scan start/end time and which options were used.
@@ -185,68 +181,63 @@ Added `choose_scan_options()`, which prompts for:
 
 ## Stage 7: Detection engine (log_parser.py)
 
-**What it does:** Reads Suricata's `eve.json` — its structured, JSON-Lines
-alert log — and filters it down to just the alert events, extracting
+**What it does:** Reads Suricata's `eve.json` which is a structured, JSON lines
+alert log and filters it to just the alert events, extracting
 timestamp, source IP, destination IP, signature, and severity into a clean
 Python list.
 
 **Why eve.json instead of fast.log:** fast.log is human-readable but not
-reliably machine-parseable without fragile text-splitting. eve.json gives
-every field already named and structured, which is what a script needs.
+reliably machine-parseable. eve.json gives
+every field already named and structured.
 
-**Key detail:** eve.json is JSON Lines format, not one JSON document — each
-line is read and parsed independently with `json.loads()` inside a loop,
-not a single `json.load()` on the whole file.
+**Key detail:** eve.json is JSON Lines format, not one JSON document, each
+line is read and parsed independently with `json.loads()` inside a loop.
 
 **Problem hit — eve.json showed zero alerts despite fast.log working fine:**
-- *Cause:* turned out to be nothing — a grep command was run before the
-  relevant scan had actually happened, and a separate `-A` (aggressive)
+- *Cause:* turned out to be a grep command that was run before the
+  scan had actually happened, and a separate `-A` (aggressive)
   Nmap scan genuinely didn't trigger the rule, since its probing pattern
   (version/script detection) doesn't produce a fast burst of SYN packets
-  the way a plain port sweep does. Once a proper `-sT -T4` scan was run and
-  `eve.json` searched correctly, the alerts were there all along.
+  the way a default port sweep does. Once a proper `-sT -T4` scan was run and
+  `eve.json` was searched correctly, the alerts were already there.
 - *Lesson:* confirmed eve-log was correctly enabled in suricata.yaml
   (`enabled: yes`, `alert` present under `types:`) before assuming anything
-  was broken — the config was fine the whole time.
-
+  was broken.
+  
 **Verified working:**
 
 sudo python3 log_parser.py
 
-Output (on Ubuntu, reading the live file, and separately on Kali, reading
-a copied sample):
-*(paste your actual terminal output here — the "Found N alert(s)" list)*
-
 ## Stage 8: Local AI summarization layer (summarize.py)
 
-**What it does:** Takes the structured alerts `log_parser.py` extracts and
-sends them to a locally-run language model (via Ollama — no data leaves
-the machine), producing three outputs: a technical summary for an analyst,
-a plain-language summary for a non-technical reader, and a recommended
+**What it does:** Takes the structured alerts `log_parser.py`, extracts and
+sends them to an LLM (via Ollama, no data leaves the machine), 
+producing three outputs: a technical summary for an analyst,
+a plain language summary for a non-technical reader, and a recommended
 action.
 
 **Architecture decision — why this doesn't run entirely on the victim
 machine:** The Ubuntu victim VM has only ~1.6 GB RAM, not enough to run
-even a small local model. Rather than oversizing the victim machine, alert
-data is exported from Ubuntu (where Suricata and detection run) to Kali
-(where the summarization step runs, alongside Ollama). This also reflects
-a realistic separation of concerns: the monitored system stays lean and
-focused on detection, while analysis happens on a separate workstation —
+a small local model. Instead of upgrading ubuntu's RAM, alert
+data was exported from Ubuntu (where Suricata and detection run) to Kali
+(where the summarization step runs, alongside Ollama), 
+So that the monitored system stays lean and focused on detection,
+while analysis happens on a separate workstation,
 similar to how a SOC analyst's machine is separate from the systems being
 watched.
 
 **What this component is, and importantly, what it is not:** This script
-performs no detection. Suricata and the custom rule already did that work.
-This is a reporting/translation layer only — it explains alerts that
-already exist, in two registers, for two different audiences. Framing it
-as "AI-powered detection" would be inaccurate; it's an AI-powered
-explanation layer sitting on top of deterministic detection.
+performs no detection. Suricata and the custom rule do the detection,
+this is a reporting/translation layer only. It explains alerts that
+already exists, for two different audiences. Framing it
+as "AI-powered detection" would be inaccurate, it's an AI-powered
+explanation layer sitting on top of the detection layer.
 
 **Prompt design:** The prompt gives the model a fixed three-section output
 template (Technical / Plain Language / Recommended Action), explicit
-instructions not to invent facts not present in the alert data, and
-pre-computed counts (unique source/destination IPs) rather than asking the
-model to count them itself, since small local models are more reliable
+instructions not to invent facts which aren't present in alert data, and
+counts (unique source/destination IPs) rather than asking the
+model to count them itself, small local models are more reliable
 restating given numbers than calculating new ones.
 
 **Problem hit — KeyError: 'response':**
