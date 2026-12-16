@@ -111,3 +111,5 @@ connectivity after a reboot, three separate Suricata rule bugs, Python
 bugs in the scanner, and how each was diagnosed is documented in
 [`docs/build-log.md`](docs/build-log.md). It's written as a troubleshooting
 journal the debugging process is just as important as the finished project.
+
+See [`user manual/`](user manual/) for commands to run each component after setup.
