@@ -175,9 +175,9 @@ Added `choose_scan_options()`, which prompts for:
 
 | Scan options | Alert raised? |
 |---|---|
-| `-sT -T3` (baseline) | |
-| `-sS -T3` | |
-| `-sT -T0` (paranoid) | |
+| `-sT -T3` (baseline) | yes |
+| `-sS -T3` | yes |
+| `-sT -T0` (paranoid) | no |
 
 ## Stage 7: Detection engine (log_parser.py)
 
