@@ -50,7 +50,7 @@
 | Folder | Contents |
 |---|---|
 | `attacker/` | `nautomap.py` — the Python scanner, `config.json` — its allowlist and settings, `reports/` - attack reports in the form `scan.xml` and `scan.json` |
-| `detection/` | `local.rules` — the custom Suricata rule that detects the port scan |
+| `detection/` | `suricata_local_rule.md`, `log_parser`, `summarize.py`, `eve_alerts_sample.json` |
 | `docs/` | `build-log.md` — the full, stage-by-stage build journal, including every bug hit and how it was found |
 | `evidence/` | Sample scan output (JSON), and `.pcap` captures of a baseline vs. a scan, for inspection in Wireshark |
 
