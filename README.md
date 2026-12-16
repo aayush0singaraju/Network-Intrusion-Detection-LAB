@@ -113,3 +113,4 @@ bugs in the scanner, and how each was diagnosed is documented in
 journal the debugging process is just as important as the finished project.
 
 See [`user-manual/`](user-manual/) for commands to run each component after setup.
+See "Home Lab using pfsense" for full in-depth guide to build home lab.
