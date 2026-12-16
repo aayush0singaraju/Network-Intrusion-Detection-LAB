@@ -93,7 +93,7 @@ rule, produces different outcomes:
 |---|---|
 | `-sT -T3` (TCP connect, normal speed) | Yes |
 | `-sS -T3` (SYN scan, normal speed) | Yes |
-| `-sT -T0` (TCP connect, paranoid/slow) | *(fill in once tested)* |
+| `-sT -T0` (TCP connect, paranoid/slow) | No |
 
 A slow scan can spread its probes out far enough that they never
 hit the "15 in 10 seconds" threshold, the same detection logic that
@@ -109,11 +109,3 @@ connectivity after a reboot, three separate Suricata rule bugs, Python
 bugs in the scanner, and how each was diagnosed is documented in
 [`docs/build-log.md`](docs/build-log.md). It's written as a troubleshooting
 journal the debugging process is just as important as the finished project.
-
-
-## Status:
-
-
-
-  
-
