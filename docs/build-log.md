@@ -250,5 +250,3 @@ restating given numbers than calculating new ones.
   `sudo systemctl status ollama` and `curl http://localhost:11434`, and
   `ollama list` to confirm the model name matched exactly what the script
   requested.
-
-**Verified working end to end:**
