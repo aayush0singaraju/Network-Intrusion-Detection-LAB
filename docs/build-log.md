@@ -183,15 +183,81 @@ Added `choose_scan_options()`, which prompts for:
 | `-sS -T3` | |
 | `-sT -T0` (paranoid) | |
 
-(fill in results — the key question is whether `-T0` spreads the scan out
-slowly enough to stay under the rule's "15 SYNs in 10 seconds" threshold)
+## Stage 7: Detection engine (log_parser.py)
 
-## Still to do
+**What it does:** Reads Suricata's `eve.json` — its structured, JSON-Lines
+alert log — and filters it down to just the alert events, extracting
+timestamp, source IP, destination IP, signature, and severity into a clean
+Python list.
 
-- Detection engine reading Suricata's `eve.json` and the scanner's own
-  JSON reports together, correlated by timestamp
-- Streamlit dashboard (overview, scan activity, traffic analysis, alerts,
-  investigation view)
-- Final evidence write-up: screenshots, pcap excerpts, detection results,
-  false-positive analysis
+**Why eve.json instead of fast.log:** fast.log is human-readable but not
+reliably machine-parseable without fragile text-splitting. eve.json gives
+every field already named and structured, which is what a script needs.
 
+**Key detail:** eve.json is JSON Lines format, not one JSON document — each
+line is read and parsed independently with `json.loads()` inside a loop,
+not a single `json.load()` on the whole file.
+
+**Problem hit — eve.json showed zero alerts despite fast.log working fine:**
+- *Cause:* turned out to be nothing — a grep command was run before the
+  relevant scan had actually happened, and a separate `-A` (aggressive)
+  Nmap scan genuinely didn't trigger the rule, since its probing pattern
+  (version/script detection) doesn't produce a fast burst of SYN packets
+  the way a plain port sweep does. Once a proper `-sT -T4` scan was run and
+  `eve.json` searched correctly, the alerts were there all along.
+- *Lesson:* confirmed eve-log was correctly enabled in suricata.yaml
+  (`enabled: yes`, `alert` present under `types:`) before assuming anything
+  was broken — the config was fine the whole time.
+
+**Verified working:**
+
+sudo python3 log_parser.py
+
+Output (on Ubuntu, reading the live file, and separately on Kali, reading
+a copied sample):
+*(paste your actual terminal output here — the "Found N alert(s)" list)*
+
+## Stage 8: Local AI summarization layer (summarize.py)
+
+**What it does:** Takes the structured alerts `log_parser.py` extracts and
+sends them to a locally-run language model (via Ollama — no data leaves
+the machine), producing three outputs: a technical summary for an analyst,
+a plain-language summary for a non-technical reader, and a recommended
+action.
+
+**Architecture decision — why this doesn't run entirely on the victim
+machine:** The Ubuntu victim VM has only ~1.6 GB RAM, not enough to run
+even a small local model. Rather than oversizing the victim machine, alert
+data is exported from Ubuntu (where Suricata and detection run) to Kali
+(where the summarization step runs, alongside Ollama). This also reflects
+a realistic separation of concerns: the monitored system stays lean and
+focused on detection, while analysis happens on a separate workstation —
+similar to how a SOC analyst's machine is separate from the systems being
+watched.
+
+**What this component is, and importantly, what it is not:** This script
+performs no detection. Suricata and the custom rule already did that work.
+This is a reporting/translation layer only — it explains alerts that
+already exist, in two registers, for two different audiences. Framing it
+as "AI-powered detection" would be inaccurate; it's an AI-powered
+explanation layer sitting on top of deterministic detection.
+
+**Prompt design:** The prompt gives the model a fixed three-section output
+template (Technical / Plain Language / Recommended Action), explicit
+instructions not to invent facts not present in the alert data, and
+pre-computed counts (unique source/destination IPs) rather than asking the
+model to count them itself, since small local models are more reliable
+restating given numbers than calculating new ones.
+
+**Problem hit — KeyError: 'response':**
+- *Cause:* the Ollama service wasn't running on Kali at the time the
+  script was run, so the HTTP response didn't contain the expected
+  `"response"` field.
+- *How found:* temporarily printed the raw response JSON before accessing
+  `["response"]`, which would have shown Ollama's actual error.
+- *Fix:* `sudo systemctl start ollama`, confirmed with
+  `sudo systemctl status ollama` and `curl http://localhost:11434`, and
+  `ollama list` to confirm the model name matched exactly what the script
+  requested.
+
+**Verified working end to end:**
