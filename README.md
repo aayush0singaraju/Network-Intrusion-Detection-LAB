@@ -41,6 +41,8 @@
     Kali sits outside pfSense, Ubuntu sits inside. 
     Traffic from Kali to Ubuntu must pass through the firewall, 
     which is a more realistic setup than putting both machines on the same side.
+
+    Ollama model running on Kali VM machine as a summarizer for parsed data.
     
 
 ## In this repository:
